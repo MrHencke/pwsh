@@ -18,7 +18,8 @@
       "Rustlang.Rustup",
       "Headlamp.Headlamp",
       "Bruno.Bruno",
-      "BurntSushi.ripgrep.MSVC"
+      "BurntSushi.ripgrep.MSVC",
+      "OpenTofu.Tofu"
     ],
     "dotnetVersions": ["8", "9", "10", "Preview"],
     "powershellModules": ["PSFzf", "CompletionPredictor", "Microsoft.WinGet.CommandNotFound"]
