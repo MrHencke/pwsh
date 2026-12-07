@@ -19,9 +19,12 @@
       "Headlamp.Headlamp",
       "Bruno.Bruno",
       "BurntSushi.ripgrep.MSVC",
-      "OpenTofu.Tofu"
+      "OpenTofu.Tofu",
+      "Mozilla.Firefox",
+      "Python.Python.3.13",
+      "Kubernetes.kubectl"
     ],
-    "dotnetVersions": ["8", "9", "10", "Preview"],
+    "dotnetVersions": ["10", "11"],
     "powershellModules": ["PSFzf", "CompletionPredictor", "Microsoft.WinGet.CommandNotFound"]
   },
   "starship": {

@@ -1,3 +1,5 @@
+$env:PSModulePath = "$PSScriptRoot\Modules;$env:PSModulePath"
+
 function Use-Cache([string]$Cache, [string[]]$Sources, [scriptblock]$Init) {
     $cacheTime = if (Test-Path $Cache) { (Get-Item $Cache).LastWriteTime } else { [datetime]::MinValue }
     $needsRegen = $Sources | Where-Object { (Test-Path $_) -and (Get-Item $_).LastWriteTime -gt $cacheTime }
@@ -19,7 +21,7 @@ foreach ($tool in ($script:ProfileSettings.tools.Values | Sort-Object order)) {
     $init = [scriptblock]::Create($tool.init)
     $bin = (Get-Command $tool.bin -ErrorAction SilentlyContinue).Source
     if ($bin -and $tool.cache) { Use-Cache "$cache\$($tool.cache)" @($bin) $init }
-    else { & $init }
+    elseif ($bin) { & $init }
 }
 
 Import-Module CompletionPredictor
@@ -48,3 +50,4 @@ $ExecutionContext.InvokeCommand.CommandNotFoundAction = {
     $ExecutionContext.InvokeCommand.CommandNotFoundAction = $null
     Import-Module Microsoft.WinGet.CommandNotFound
 }
+function claude-tabs { & "$HOME/.claude/scripts/claude-tabs.ps1" @args }

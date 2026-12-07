@@ -1231,3 +1231,37 @@ function Restart-FrameServer {
         if ($Pause) { Read-Host "`nPress Enter to close" }
     }
 }
+
+function Clear-RiderRecents {
+    $backup = Join-Path $env:TEMP 'rider-backup'
+    New-Item -ItemType Directory -Force $backup | Out-Null
+
+    $isMissing = {
+        param([string]$p)
+        $r = ($p -replace '\$USER_HOME\$', $env:USERPROFILE) -replace '/', '\'
+        if ($r -notmatch '^[A-Za-z]:\\') { return $false }
+        if (-not (Test-Path -LiteralPath $r.Substring(0, 3))) { return $false }
+        -not (Test-Path -LiteralPath $r)
+    }
+
+    Get-ChildItem "$env:APPDATA\JetBrains" -Directory | Where-Object Name -like 'Rider*' | ForEach-Object {
+        $f = Join-Path $_.FullName 'options\recentSolutions.xml'
+        if (-not (Test-Path $f)) { return }
+        Copy-Item $f (Join-Path $backup "$($_.Name)-recentSolutions.xml") -Force
+
+        $xml = New-Object System.Xml.XmlDocument
+        $xml.PreserveWhitespace = $true
+        $xml.Load($f)
+        $removed = 0
+
+        foreach ($e in @($xml.SelectNodes("//option[@name='additionalInfo']/map/entry"))) {
+            if (& $isMissing $e.GetAttribute('key')) { [void]$e.ParentNode.RemoveChild($e); $removed++ }
+        }
+        foreach ($o in @($xml.SelectNodes("//option[@name='recentPaths']/list/option | //option[@name='projects']/list/option"))) {
+            if ($o.HasAttribute('value') -and (& $isMissing $o.GetAttribute('value'))) { [void]$o.ParentNode.RemoveChild($o); $removed++ }
+        }
+
+        $xml.Save($f)
+        "{0}: removed {1} stale entries" -f $_.Name, $removed
+    }
+}
