@@ -1265,3 +1265,63 @@ function Clear-RiderRecents {
         "{0}: removed {1} stale entries" -f $_.Name, $removed
     }
 }
+
+function claude-tabs {
+    <#
+    .SYNOPSIS
+    Save the open Claude Code sessions and reopen them later as Windows Terminal tabs.
+    .EXAMPLE
+    claude-tabs save      # snapshot every running interactive session
+    claude-tabs restore   # reopen each saved session in a new tab (claude --resume <id>)
+    claude-tabs list      # show what save would capture, without writing
+    #>
+    param(
+        [Parameter(Mandatory)][ValidateSet('save', 'restore', 'list')][string]$Action
+    )
+
+    $stateFile = Join-Path $HOME '.claude/open-sessions.json'
+    $sessionDir = Join-Path $HOME '.claude/sessions'
+
+    $getLiveSessions = {
+        Get-ChildItem $sessionDir -Filter '*.json' -ErrorAction SilentlyContinue | ForEach-Object {
+            try { $s = Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json } catch { return }
+            if ($s.kind -ne 'interactive' -or -not $s.sessionId -or -not $s.cwd) { return }
+            $proc = Get-Process -Id $s.pid -ErrorAction SilentlyContinue
+            # The auto-updater renames running binaries (claude.exe.old.<ts>...), so match on prefix
+            if (-not $proc -or $proc.ProcessName -notlike 'claude*') { return }
+            # Guard against PID reuse: the record stores the process start time as a FILETIME
+            if ($s.procStart -and $proc.StartTime.ToFileTimeUtc() -ne [long]$s.procStart) { return }
+            [pscustomobject]@{ sessionId = $s.sessionId; cwd = $s.cwd; name = $s.name; startedAt = $s.startedAt }
+        } | Sort-Object startedAt
+    }
+
+    switch ($Action) {
+        'list' { & $getLiveSessions | Format-Table name, cwd, sessionId -AutoSize }
+        'save' {
+            $sessions = @(& $getLiveSessions)
+            if ($sessions.Count -eq 0) {
+                Write-Warning "No running Claude sessions found; keeping existing $stateFile"
+                return
+            }
+            ConvertTo-Json -InputObject $sessions -Depth 3 | Set-Content -LiteralPath $stateFile -Encoding UTF8
+            Write-Host "Saved $($sessions.Count) session(s) to $stateFile"
+        }
+        'restore' {
+            if (-not (Test-Path -LiteralPath $stateFile)) { Write-Warning "Nothing saved at $stateFile"; return }
+            if (-not (Get-Command wt -ErrorAction SilentlyContinue)) { Write-Error 'Windows Terminal (wt) not found'; return }
+            $running = @(& $getLiveSessions | ForEach-Object sessionId)
+            $restored = 0
+            foreach ($s in @(Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json)) {
+                $id = [guid]::Empty
+                if (-not [guid]::TryParse([string]$s.sessionId, [ref]$id)) { Write-Warning "Skipping invalid session id '$($s.sessionId)'"; continue }
+                if ($running -contains $s.sessionId) { Write-Host "Already open: $($s.name)"; continue }
+                if (-not (Test-Path -LiteralPath $s.cwd)) { Write-Warning "Skipping $($s.name): $($s.cwd) no longer exists"; continue }
+                $title = if ($s.name) { $s.name } else { Split-Path $s.cwd -Leaf }
+                wt -w 0 new-tab --title $title -d $s.cwd pwsh -NoExit -Command claude --resume $id
+                $restored++
+                Start-Sleep -Milliseconds 300  # keep tab order stable
+            }
+            Write-Host "Restored $restored session(s)"
+        }
+    }
+}

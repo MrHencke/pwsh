@@ -50,4 +50,3 @@ $ExecutionContext.InvokeCommand.CommandNotFoundAction = {
     $ExecutionContext.InvokeCommand.CommandNotFoundAction = $null
     Import-Module Microsoft.WinGet.CommandNotFound
 }
-function claude-tabs { & "$HOME/.claude/scripts/claude-tabs.ps1" @args }
